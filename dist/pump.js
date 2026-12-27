@@ -1,7 +1,7 @@
 import * as T from './three.js'
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-4,4,4,-4,.1,100),pump=new T.Group(),pi=Math.PI
 scene.add(pump);cam.position.set(0,3,14);cam.lookAt(0,0,0)
-const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true}),r=gl?new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true}):null
+const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2',{failIfMajorPerformanceCaveat:true,antialias:true,alpha:true}),r=gl?new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true}):null
 view.append(canvas)
 const yellow=0xf9a409,dark=0x242a2e,iron=0x596167,steel=0xaab1b6,black=0x0b1012,bronze=0xc58642
 function group(){let g=new T.Group();pump.add(g);return g}
@@ -13,7 +13,7 @@ const paint=new T.DataTexture(noise,256,256,T.RedFormat)
 paint.wrapS=paint.wrapT=T.RepeatWrapping;paint.repeat.set(4,2);paint.needsUpdate=true
 function part(g,geo,c,x=0,y=0,z=0){let m=new T.Mesh(geo,new T.MeshStandardMaterial({color:c,metalness:c===yellow?.32:.74,roughness:c===yellow?.38:.26,side:T.DoubleSide}));if(c===yellow){m.material.bumpMap=paint;m.material.bumpScale=.005}g.add(m);m.position.set(x,y,z);return m}
 function disk(g,c,r,h,z,x=0,y=0,n=64){let m=part(g,new T.CylinderGeometry(r,r,h,n),c,x,y,z);m.rotation.x=pi/2;return m}
-function ring(g,c,r,t,z,x=0,y=0){return part(g,new T.TorusGeometry(r,t,8,64),c,x,y,z)}
+function ring(g,c,r,t,z,x=0,y=0){return part(g,new T.TorusGeometry(r,t,t<.012?4:8,r<.26?24:r<.7?44:64),c,x,y,z)}
 function box(g,c,w,h,d,x,y,z){return part(g,new T.BoxGeometry(w,h,d),c,x,y,z)}
 function radial(n,r,fn){for(let i=0;i<n;i++){let a=2*pi*i/n;fn(Math.cos(a)*r,Math.sin(a)*r,a)}}
 function tube(g,c,profile){let m=part(g,new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),72),c);m.rotation.x=pi/2;return m}
@@ -86,10 +86,9 @@ for(let [x,y,z,k,c] of [[-5,8,4,3,0xfff5df],[5,3,-5,4,0xd8e8ff],[2,-3,1,.45,0xff
 if(r){
 r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
 const key=scene.children.find(o=>o.isDirectionalLight)
-key.castShadow=true;key.shadow.mapSize.set(1024,1024)
+key.castShadow=true;key.shadow.mapSize.set(768,768)
 Object.assign(key.shadow.camera,{left:-7,right:7,top:5,bottom:-5,near:.1,far:22});key.shadow.camera.updateProjectionMatrix()
 key.shadow.normalBias=.014;key.shadow.bias=-.00025
-pump.traverse(m=>{if(m.isMesh)m.receiveShadow=m.castShadow=true})
 let env=document.createElement('canvas');env.width=512;env.height=256;let ctx=env.getContext('2d');ctx.fillStyle='#303236';ctx.fillRect(0,0,512,256);for(let [x,y,w,h] of [[0,25,512,40],[45,65,33,94],[225,70,95,58],[392,50,9,148],[0,180,512,10]]){ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h)}let t=new T.CanvasTexture(env);t.mapping=T.EquirectangularReflectionMapping;scene.environment=t}
 const smooth=(x,a,b)=>T.MathUtils.smoothstep(x,a,b)
 const items=[
@@ -165,7 +164,7 @@ if(unit===1){
  items.push([extra,'Saringan','Saringan isap','Celah di antara batang saringan menahan serpihan besar sebelum air masuk ke impeller.',[0,-.67,2.7]])
 }
 
-if(r) pump.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
+if(r) pump.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=m.parent!==bolts}})
 const meshes=[],ray=new T.Raycaster()
 items.forEach(([g],i)=>g.children.forEach(m=>{m.userData.id=i;m.userData.hex=m.material.color.getHex();meshes.push(m)}))
 let wasm,ctx,buffer,active=-1
@@ -176,21 +175,32 @@ if(!r){
  let ptr=wasm.memory.buffer.byteLength
  const allocate=arr=>{let start=ptr;ptr+=arr.byteLength;if(ptr>wasm.memory.buffer.byteLength)wasm.memory.grow(Math.ceil((ptr-wasm.memory.buffer.byteLength)/65536));new arr.constructor(wasm.memory.buffer,start,arr.length).set(arr);return start}
  for(let m of meshes){
- let geo=m.geometry,count=geo.attributes.position.count,ix=geo.index?new Uint32Array(geo.index.array):Uint32Array.from({length:count},(_,i)=>i)
- m.userData.args=[allocate(geo.attributes.position.array),allocate(geo.attributes.normal.array),allocate(ix),count,ix.length,m.userData.hex,m.userData.id+1]
+ const pack=geo=>{
+ let count=geo.attributes.position.count,ix=geo.index?new Uint32Array(geo.index.array):Uint32Array.from({length:count},(_,i)=>i)
+ return [allocate(geo.attributes.position.array),allocate(geo.attributes.normal.array),allocate(ix),count,ix.length,m.userData.hex,m.userData.id+1]
+ }
+ const geo=m.geometry,p=geo.parameters
+ m.userData.args=pack(geo)
+ let lite=geo
+ if(geo.isBufferGeometry&&p){
+   if(geo.type==='TorusGeometry')lite=new T.TorusGeometry(p.radius,p.tube,4,p.radius<.5?18:36)
+   if(geo.type==='LatheGeometry')lite=new T.LatheGeometry(p.points,40)
+   if(geo.type==='ExtrudeGeometry')lite=new T.ExtrudeGeometry(p.shapes,{...p.options,curveSegments:7,bevelSegments:1})
+ }
+ m.userData.fast=lite===geo?m.userData.args:pack(lite)
  }
  }catch{wasm=null}
 }
 const screen=new T.Matrix4(),transform=new T.Matrix4()
 function renderCPU(w,h,width,fine){
- let scale=Math.min(fine?1.8:1,(fine?1180:620)/w,Math.sqrt((fine?1150000:300000)/(w*h)))
+ let scale=Math.min(fine?1.8:1,(fine?1180:540)/w,Math.sqrt((fine?1150000:205000)/(w*h)))
  let W=Math.round(w*scale),H=Math.round(h*scale),k=W/width
  if(W!==canvas.width||H!==canvas.height){canvas.width=W;canvas.height=H;buffer=null}
  let start=wasm.begin(W,H)
  buffer??=new ImageData(new Uint8ClampedArray(wasm.memory.buffer,start,4*W*H),W,H)
  screen.set(k,0,0,W/2,0,-k,0,H/2,0,0,k,0,0,0,0,1).multiply(cam.matrixWorldInverse)
  const mat=new Float32Array(wasm.memory.buffer,wasm.matrix(),16)
- for(let m of meshes){if(!m.visible)continue;mat.set(transform.multiplyMatrices(screen,m.matrixWorld).elements);wasm.mesh(...m.userData.args)}
+ for(let m of meshes){if(!m.visible)continue;mat.set(transform.multiplyMatrices(screen,m.matrixWorld).elements);wasm.mesh(...(fine||active>=0?m.userData.args:m.userData.fast))}
  wasm.finish(+fine,active+1);ctx.putImageData(buffer,0,0)
 }
 function software(w,h,width){
@@ -276,22 +286,27 @@ function shiftPart(delta){
 sheet.querySelector('.back').onclick=()=>shiftPart(-1)
 sheet.querySelector('.forward').onclick=()=>shiftPart(1)
 sheet.onkeydown=e=>{if(e.key==='ArrowLeft')shiftPart(-1);if(e.key==='ArrowRight')shiftPart(1)}
+// Keep the drawing buffer stable throughout a gesture. Restore detail at rest.
+function renderGL(w,h,fine){
+ const ratio=Math.min(devicePixelRatio,fine?1.65:1.15,Math.sqrt((fine?2300000:650000)/(w*h)))
+ const W=Math.round(w*ratio),H=Math.round(h*ratio)
+ if(canvas.width!==W||canvas.height!==H)r.setSize(W,H,false)
+ r.render(scene,cam)
+}
 function paintPart(w,h,width,fine){
  cam.left=-width/2;cam.right=width/2;cam.top=width*h/w/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
  pump.updateMatrixWorld();cam.updateMatrixWorld()
  if(r){
-   const dpr=Math.min(devicePixelRatio,1.65),W=Math.round(w*dpr),H=Math.round(h*dpr)
-   if(canvas.width!==W||canvas.height!==H)r.setSize(W,H,false)
-   r.render(scene,cam)
+   renderGL(w,h,fine)
  }else if(wasm)renderCPU(w,h,width,fine);else software(w,h,width)
 }
-function preparePart(){
+function preparePart(width=cam.right-cam.left){
  active=destination;describe()
- originWidth=cam.right-cam.left
+ originWidth=width
  const w=view.clientWidth,h=view.clientHeight
  // Retain a single static render of the assembly, leaving out the selected meshes.
  meshes.forEach(m=>m.visible=!chosen(m))
- paintPart(w,h,originWidth,true)
+ paintPart(w,h,originWidth,false)
  ghost.width=canvas.width;ghost.height=canvas.height
  ghostCtx.drawImage(canvas,0,0);ghost.hidden=false
  meshes.forEach(m=>m.visible=chosen(m))
@@ -329,19 +344,19 @@ function framePart(t,fine){
  g.position.copy(basePos);g.quaternion.copy(baseRot);g.updateMatrixWorld()
 }
 function advancePart(now){
- const dt=lastFrame?Math.max(0,now-lastFrame):0
+ const dt=lastFrame?Math.min(40,Math.max(0,now-lastFrame)):0
  lastFrame=now
  const entering=destination===active
- phase=reduce?(entering?1:0):T.MathUtils.clamp(phase+dt/(entering?610:-400),0,1)
+ phase=reduce?(entering?1:0):T.MathUtils.clamp(phase+dt/(entering?720:-490),0,1)
  if(!entering&&phase===0){
    meshes.forEach(m=>m.visible=true)
    active=-1;ghost.hidden=true;canvas.style.transform=''
-   draw(true)
+   if(destination===-1)draw(true)
    if(destination===-1){
      sheet.close();document.body.classList.remove('examining')
      returnFocus?.focus?.({preventScroll:true});schedule();return
    }
-   preparePart()
+   preparePart(originWidth)
  }
  const t=phase*phase*(3-2*phase)
  framePart(t,phase===1)
@@ -355,7 +370,14 @@ function hit(e){
  return ray.intersectObjects(meshes,false)[0]?.object.userData.id??-1
 }
 canvas.onclick=e=>{let i=hit(e);if(i>=0)inspect(i,e)}
-canvas.onpointermove=e=>{if(e.pointerType==='mouse')canvas.style.cursor=hit(e)>=0?'pointer':'default'}
+let hoverFrame=0
+canvas.onpointermove=e=>{
+ if(e.pointerType!=='mouse'||hoverFrame||queued||moving())return
+ hoverFrame=requestAnimationFrame(()=>{
+   hoverFrame=0
+   if(!queued&&!moving())canvas.style.cursor=hit(e)>=0?'pointer':'default'
+ })
+}
 point.innerHTML='';point.style.display='block'
 const tags=items.map(([g,name,title],i)=>{
  let group=document.createElementNS(point.namespaceURI,'g')
@@ -380,7 +402,7 @@ function labels(w,h,q){
  if(h<300&&!mobile){top=[0,3,6,9];bottom=[1,5,10];if(q<.42)top=bottom=[]}
  tags.forEach(({group,button},i)=>{
  let up=top.includes(i),row=up?top:bottom,j=row.indexOf(i)
- group.style.display=j<0?'none':'block';button.hidden=j<0;if(j<0)return
+ if(button.hidden!==(j<0))button.hidden=j<0;group.style.display=j<0?'none':'block';if(j<0)return
  let [obj,name,title,,coords]=items[i],v=obj.localToWorld(new T.Vector3(...coords)).project(cam)
  let X=(v.x+1)*w*.5,Y=(1-v.y)*h*.5
  let a=(j+.5)*w/row.length,b=up?Math.max(21,h*.12):h-Math.max(23,h*.12)
@@ -393,7 +415,7 @@ function labels(w,h,q){
  }
  }
  let text=small||w/row.length<120?name:({6:'Flensa buang',10:'Rumah bantalan',9:'Bantalan',7:'Dudukan',11:'Kopling',4:'Sil mekanis',0:'Baut',1:'Flensa isap'}[i]||title)
- if(button.textContent!==text)button.textContent=text;button.style.left=a+'px';button.style.top=b+'px'
+ if(button.textContent!==text)button.textContent=text;button.style.transform='translate('+a+'px,'+b+'px) translate(-50%,-50%)'
  let bend=b+dir*Math.min(Math.abs(Y-b)*.58,Math.max(28,h*.16))
  group.children[0].setAttribute('d','M'+a+' '+b+' L'+a+' '+bend+' L'+X+' '+Y)
  group.children[1].setAttribute('cx',X);group.children[1].setAttribute('cy',Y)
@@ -401,7 +423,7 @@ function labels(w,h,q){
 }
 let displayed=progress,lastTime=0,queued=false,velocity=0
 function draw(fine){
- let p=displayed*4,q=p<3?p:3*(1-smooth(p,3.32,4))
+ let p=displayed*4,q=p<3?p:3*(1-smooth(p,3,4))
  let b=smooth(q,.04,1.05),l=smooth(q,.83,2.08),e=smooth(q,1.76,2.96),split=smooth(q,1.48,2.73)
  let w=view.clientWidth,h=view.clientHeight
  bolts.position.z=1.68*b+2.24*l+2.96*e
@@ -434,26 +456,23 @@ function draw(fine){
  cam.left=-width/2;cam.right=width/2;cam.top=width*h/w/2;cam.bottom=-cam.top;cam.updateProjectionMatrix()
  pump.updateMatrixWorld();cam.updateMatrixWorld()
  if(r){
- let ratio=Math.min(devicePixelRatio,1.65),W=Math.round(w*ratio),H=Math.round(h*ratio)
- if(canvas.width!==W||canvas.height!==H)r.setSize(W,H,false)
- for(let m of meshes)m.material.emissive.setHex(m.userData.id===active?0x633500:0)
- r.render(scene,cam)
+   renderGL(w,h,fine)
  }else if(wasm)renderCPU(w,h,width,fine);else software(w,h,width)
  labels(w,h,q)
 }
 function tick(time){
  queued=false
  if(moving()){advancePart(time);return}
- let dt=Math.min(.05,(time-lastTime)/1000);lastTime=time
+ let dt=Math.max(0,Math.min(.033,(time-lastTime)/1000));lastTime=time
  let target=reduce?idx/4:progress
- const omega=25,d=displayed-target,c=velocity+omega*d,f=Math.exp(-omega*dt)
+ const omega=15,d=displayed-target,c=velocity+omega*d,f=Math.exp(-omega*dt)
  displayed=target+(d+c*dt)*f;velocity=(velocity-omega*c*dt)*f
  let done=reduce||Math.abs(target-displayed)<.00018&&Math.abs(velocity)<.007
  if(done){displayed=target;velocity=0}
  draw(done)
  if(!done)schedule()
 }
-function schedule(){if(!queued){queued=true;requestAnimationFrame(tick)}}
+function schedule(){if(!queued){if(performance.now()-lastTime>90)lastTime=performance.now()-8;queued=true;requestAnimationFrame(tick)}}
 addEventListener('resize',schedule)
 addEventListener('scroll',()=>{if((reduce?idx/4:progress)!==displayed)schedule()})
 draw(true)

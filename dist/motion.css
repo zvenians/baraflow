@@ -2,7 +2,7 @@ main{isolation:isolate}video{position:absolute;inset:0;width:100%;height:100%;ob
 #backdrop{z-index:-2;opacity:.49;filter:saturate(.65);mask-image:linear-gradient(90deg,#0005,#000)}
 main:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#090c10a6,transparent 25%,transparent 63%,#080a0edb),linear-gradient(90deg,#090b10a6,transparent 64%)}
 #view:before{bottom:8%;height:18%;background:radial-gradient(ellipse,#000e,transparent 69%)}
-#view canvas{filter:drop-shadow(6px 14px 12px #0004)}
+#view canvas{filter:none}
 #point{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 #point path{stroke:#ffcc62;stroke-width:1.3;fill:none}
 #point circle{stroke:#1b1814;stroke-width:2;fill:var(--y)}
@@ -42,7 +42,7 @@ h1{font-size:min(12vw,7svh)}#partName{font-size:11px;padding:5px}
 #view canvas{display:block;filter:none}
 #point path{stroke:#e8e4d4;stroke-width:1;stroke-opacity:.76}
 #point circle{stroke:white;stroke-width:1.5}
-.component{position:absolute;transform:translate(-50%,-50%);z-index:2;color:#faf6eb;background:#191c1f;border:1px solid #ffffff42;border-radius:5px;font:13px M;padding:8px 10px;white-space:nowrap;animation:appear .25s both}
+.component{position:absolute;left:0;top:0;transform:translate(-50%,-50%);z-index:2;color:#faf6eb;background:#191c1f;border:1px solid #ffffff42;border-radius:5px;font:13px M;padding:8px 10px;white-space:nowrap;animation:appear .25s both}
 .component:hover,.component:focus-visible{background:var(--y);color:black}
 #point g{animation:appear .25s both}
 @keyframes appear{from{opacity:0}to{opacity:1}}

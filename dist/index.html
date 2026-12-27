@@ -26,12 +26,14 @@ steps[2][3]=['Tutup bergeser dan memperlihatkan impeller di balik saluran masuk.
 const pause=document.createElement('button')
 pause.className='filmToggle';pause.textContent='Ⅱ';document.querySelector('main').append(pause)
 let idx=-1,progress=0,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
-function update(){progress=Math.max(0,Math.min(1,scrollY/(story.offsetHeight-document.querySelector('main').offsetHeight)));let i=Math.min(4,progress*4>3.51?4:Math.min(3,Math.round(progress*4)));scrub.value=Math.round(progress*400);fill.style.width=100*progress+'%';backdrop.style.opacity=.49*(1-Math.min(1,progress*4))+.42*Math.max(0,progress*4-3);pause.hidden=caption.hidden||i>0&&i<4;if(i===idx)return;idx=i;prev.disabled=!i;let [a,b,c,d]=steps[i];tag.textContent=a;document.querySelector('h1').innerHTML=b+' <br><em>'+c+'.</em>';desc.textContent=d;num.textContent='0'+(i+1);hint.lastChild.textContent=i===4?'Lihat katalog':'Gulir untuk membongkar';if(!reduce)document.querySelector('article').animate([{opacity:.3,translate:'0 8px'}, {opacity:1,translate:'0 0'}],{duration:320})}
+let syncFilm,filmHidden=false
+function update(){progress=Math.max(0,Math.min(1,scrollY/(story.offsetHeight-document.querySelector('main').offsetHeight)));let i=Math.min(4,progress*4>3.51?4:Math.min(3,Math.round(progress*4)));scrub.value=Math.round(progress*400);fill.style.width=100*progress+'%';backdrop.style.opacity=.49*(1-Math.min(1,progress*4))+.42*Math.max(0,progress*4-3);if(filmHidden!==(progress>=.25&&progress<=.75)){filmHidden=!filmHidden;syncFilm?.()}pause.hidden=caption.hidden||i>0&&i<4;if(i===idx)return;idx=i;prev.disabled=!i;let [a,b,c,d]=steps[i];tag.textContent=a;document.querySelector('h1').innerHTML=b+' <br><em>'+c+'.</em>';desc.textContent=d;num.textContent='0'+(i+1);hint.lastChild.textContent=i===4?'Lihat katalog':'Gulir untuk membongkar';if(!reduce)document.querySelector('article').animate([{opacity:.3,translate:'0 8px'}, {opacity:1,translate:'0 0'}],{duration:320})}
 function go(i){scrollTo({top:i>4?story.offsetHeight:(i<0?0:i)*(story.offsetHeight-document.querySelector('main').offsetHeight)/4,behavior:reduce?'instant':'smooth'})}
 for(const [video,button] of [[backdrop,pause],[pitfilm,playFilm]]){
 let manual=reduce||navigator.connection?.saveData,visible=false
 function label(){button.textContent=video.paused?'▶':'Ⅱ';button.setAttribute('aria-label',video.paused?'Putar video':'Jeda video')}
-function sync(){if(!manual&&visible&&!document.hidden)video.play().catch(label);else video.pause();label()}
+function sync(){if(!manual&&visible&&!document.hidden&&!(video===backdrop&&filmHidden))video.play().catch(label);else video.pause();label()}
+if(video===backdrop)syncFilm=sync
 video.onpause=video.onplay=label;button.onclick=()=>{manual=!video.paused;sync()}
 new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(video)
 document.addEventListener('visibilitychange',sync)
